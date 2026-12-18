@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+:root {
+  --slate-blue: #6C7A89;
+  --slate-deep: #1D252D;
+  --slate-muted: #5A6775;
+  --surface-ivory: #F8FAFC;
+  --hairline: rgba(108, 122, 137, 0.18);
+  --accent-coral: #E85D4E;
+  --accent-sky: #0EA5E9;
+  --accent-emerald: #10B981;
+}
+
+@theme inline {
+  --color-slate-brand: #6C7A89;
+  --color-ink: #1D252D;
+  --color-ink-muted: #5A6775;
+  --color-ivory: #F8FAFC;
+  --font-display: var(--font-cormorant);
+  --font-sans: var(--font-jakarta);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #ffffff;
+  color: #1D252D;
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+}
+
+/* Architectural Editorial Surfaces */
+.editorial-panel {
+  background-color: #ffffff;
+  border: 1px solid rgba(108, 122, 137, 0.16);
+  box-shadow: 0 1px 2px rgba(29, 37, 45, 0.03), 0 12px 32px -18px rgba(29, 37, 45, 0.1);
+}
+
+.editorial-ivory {
+  background-color: #f7f9fb;
+  border: 1px solid rgba(108, 122, 137, 0.15);
+}
+
+.editorial-slate {
+  background-color: #6C7A89;
+  color: #ffffff;
+}
+
+.editorial-input {
+  background-color: #ffffff;
+  border: 1px solid rgba(108, 122, 137, 0.25);
+  color: #1D252D;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.editorial-input:focus {
+  outline: none;
+  border-color: #1D252D;
+  box-shadow: 0 0 0 3px rgba(108, 122, 137, 0.12);
+}
+
+/* Refined Editorial Buttons */
+.btn-elegant-dark {
+  background-color: #1D252D;
+  color: #ffffff;
+  border: 1px solid #1D252D;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.btn-elegant-dark:hover {
+  background-color: #334155;
+  border-color: #334155;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px rgba(29, 37, 45, 0.25);
+}
+
+.btn-elegant-outline {
+  background-color: #ffffff;
+  color: #1D252D;
+  border: 1px solid rgba(29, 37, 45, 0.18);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+.btn-elegant-outline:hover {
+  border-color: #1D252D;
+  background-color: #f7f9fb;
+  transform: translateY(-1px);
+}
+
+.btn-elegant-white {
+  background-color: #ffffff;
+  color: #1D252D;
+  border: 1px solid #ffffff;
+  transition: background-color 220ms ease, color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
+}
+
+.btn-elegant-white:hover {
+  background-color: #f1f5f9;
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px -10px rgba(0, 0, 0, 0.22);
+}
+
+/* Subtle Architectural Grid Pattern */
+.architectural-grid {
+  background-image:
+    linear-gradient(to right, rgba(108, 122, 137, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(108, 122, 137, 0.06) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
