@@ -23,7 +23,7 @@ import { Role } from "@/lib/types";
 import { getStore } from "@/lib/store";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/artworks", label: "Artworks & Vault", icon: Frame },
   { href: "/consignments", label: "Consignments", icon: FileSignature },
   { href: "/contacts", label: "Contacts", icon: Users },
@@ -114,10 +114,7 @@ export function AppShell({
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+            const active = pathname.startsWith(item.href);
             const Icon = item.icon;
             return (
               <Link
