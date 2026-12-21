@@ -124,13 +124,21 @@ export default function HomePage() {
             </Link>
           </nav>
 
-          <Link
-            href="/dashboard"
-            className="btn-elegant-dark px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
-          >
-            <span>Open Dashboard</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/login"
+              className="btn-elegant-outline px-3 py-1.5 rounded-lg text-xs font-medium hidden sm:inline-flex"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/dashboard"
+              className="btn-elegant-dark px-3.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <span>Open Dashboard</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
       </header>
 

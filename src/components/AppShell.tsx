@@ -18,9 +18,12 @@ import {
   ShieldCheck,
   Menu,
   X,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import { Role } from "@/lib/types";
 import { getStore } from "@/lib/store";
+import { useAuth } from "@/components/AuthProvider";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -42,9 +45,15 @@ export function AppShell({
   orgName?: string;
 }) {
   const pathname = usePathname();
+  const { user, memberships, activeOrgId, activeRole, switchOrg, logout, isLiveBackend } =
+    useAuth();
   const [role, setRole] = useState<Role>("owner");
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeMembership = memberships.find((m) => m.org_id === activeOrgId);
+  const displayedOrgName = activeMembership?.org_name ?? orgName;
+  const displayedRole: Role = activeRole ?? role;
 
   const store = getStore();
   const q = searchQuery.trim().toLowerCase();
@@ -100,7 +109,7 @@ export function AppShell({
               ArtXoon
             </Link>
             <p className="text-[11px] uppercase tracking-[0.16em] text-[#6C7A89] mt-0.5 truncate max-w-[170px]">
-              {orgName}
+              {displayedOrgName}
             </p>
           </div>
           <button
@@ -135,27 +144,65 @@ export function AppShell({
         </nav>
 
         <div className="p-4 border-t border-[rgba(108,122,137,0.15)] space-y-3">
+          {memberships.length > 1 && (
+            <select
+              value={activeOrgId ?? ""}
+              onChange={(e) => switchOrg(e.target.value)}
+              className="editorial-input w-full px-2.5 py-1.5 rounded-lg text-xs"
+              aria-label="Switch organisation"
+            >
+              {memberships.map((m) => (
+                <option key={m.org_id} value={m.org_id}>
+                  {m.org_name}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="editorial-ivory rounded-lg p-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[#1D252D]">
               <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-              <span>Mumbai Region · RLS Active</span>
+              <span>{isLiveBackend ? "Live API · RLS Active" : "Demo Preview · RLS Ready"}</span>
             </div>
             <p className="text-[11px] text-[#5A6775] mt-1">
               Active Role:{" "}
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as Role)}
-                className="bg-transparent font-semibold text-[#1D252D] underline cursor-pointer"
-                aria-label="Switch active role"
-              >
-                <option value="owner">Owner</option>
-                <option value="admin">Admin</option>
-                <option value="staff">Staff</option>
-                <option value="viewer">Viewer</option>
-                <option value="operator">Operator</option>
-              </select>
+              {activeRole ? (
+                <span className="font-semibold text-[#1D252D] capitalize">
+                  {activeRole}
+                </span>
+              ) : (
+                <select
+                  value={displayedRole}
+                  onChange={(e) => setRole(e.target.value as Role)}
+                  className="bg-transparent font-semibold text-[#1D252D] underline cursor-pointer"
+                  aria-label="Switch active role"
+                >
+                  <option value="owner">Owner</option>
+                  <option value="admin">Admin</option>
+                  <option value="staff">Staff</option>
+                  <option value="viewer">Viewer</option>
+                  <option value="operator">Operator</option>
+                </select>
+              )}
             </p>
           </div>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="w-full flex items-center justify-between text-xs text-[#5A6775] hover:text-[#1D252D] px-2 py-1"
+            >
+              <span className="truncate max-w-[160px]">{user.email}</span>
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+            </button>
+          ) : (
+            <Link
+              href="/login"
+              className="flex items-center gap-2 text-xs font-medium text-[#1D252D] hover:text-[#6C7A89] px-2 py-1"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign in to workspace</span>
+            </Link>
+          )}
           <a
             href="mailto:support@artxoon.in?subject=Support%20Request%20-%20Tarq%20%26%20Kala"
             className="flex items-center gap-2 text-xs text-[#5A6775] hover:text-[#1D252D] px-2 py-1"

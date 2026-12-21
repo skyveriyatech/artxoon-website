@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
+import { backendApi } from "@/lib/api";
 import { Artwork, ArtworkStatus } from "@/lib/types";
 import { formatINR } from "@/lib/format";
 import {
@@ -26,6 +28,7 @@ const STATUSES: ArtworkStatus[] = [
 ];
 
 export default function ArtworksPage() {
+  const { user, activeOrgId } = useAuth();
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -37,6 +40,14 @@ export default function ArtworksPage() {
   const [newPrice, setNewPrice] = useState("500000");
 
   async function loadArtworks() {
+    if (user && activeOrgId) {
+      const res = await backendApi.listArtworks({
+        q: q || undefined,
+        status: statusFilter || undefined,
+      });
+      setArtworks((res.data ?? []) as unknown as Artwork[]);
+      return;
+    }
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (statusFilter) params.set("status", statusFilter);
@@ -47,24 +58,35 @@ export default function ArtworksPage() {
 
   useEffect(() => {
     loadArtworks();
-  }, [q, statusFilter]);
+  }, [q, statusFilter, user, activeOrgId]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    await fetch("/api/v1/artworks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    if (user && activeOrgId) {
+      await backendApi.createArtwork({
         title: newTitle,
-        artist_contact_id: "con-1",
         year: newYear,
         medium: newMedium,
         price_paise: Number(newPrice) * 100,
         unit: "cm",
         edition_type: "unique",
-      }),
-    });
+      });
+    } else {
+      await fetch("/api/v1/artworks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newTitle,
+          artist_contact_id: "con-1",
+          year: newYear,
+          medium: newMedium,
+          price_paise: Number(newPrice) * 100,
+          unit: "cm",
+          edition_type: "unique",
+        }),
+      });
+    }
     setNewTitle("");
     setShowAdd(false);
     loadArtworks();

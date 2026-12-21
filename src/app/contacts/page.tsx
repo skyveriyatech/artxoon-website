@@ -1,22 +1,83 @@
-import { AppShell } from "@/components/AppShell";
-import { getStore } from "@/lib/store";
-import { Mail, Phone, MapPin, CheckCircle2, XCircle } from "lucide-react";
+"use client";
 
-export const dynamic = "force-dynamic";
+import React, { useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
+import { useAuth } from "@/components/AuthProvider";
+import { backendApi } from "@/lib/api";
+import { getStore } from "@/lib/store";
+import { Contact } from "@/lib/types";
+import { Mail, Phone, MapPin, CheckCircle2, XCircle, Search } from "lucide-react";
 
 export default function ContactsPage() {
+  const { user, activeOrgId } = useAuth();
   const store = getStore();
+  const [contacts, setContacts] = useState<Contact[]>(store.contacts);
+  const [q, setQ] = useState("");
+  const [isLive, setIsLive] = useState(false);
+
+  useEffect(() => {
+    if (!user || !activeOrgId) {
+      const needle = q.trim().toLowerCase();
+      setContacts(
+        needle
+          ? store.contacts.filter((c) =>
+              c.display_name.toLowerCase().includes(needle)
+            )
+          : store.contacts
+      );
+      setIsLive(false);
+      return;
+    }
+
+    backendApi
+      .listContacts(q.trim() || undefined)
+      .then((res) => {
+        const mapped: Contact[] = (res.data ?? []).map((row) => ({
+          id: String(row.id),
+          org_id: String(row.org_id ?? activeOrgId),
+          kind: (row.kind === "organisation" ? "organisation" : "person") as Contact["kind"],
+          display_name: String(row.display_name ?? ""),
+          emails: Array.isArray(row.emails) ? (row.emails as string[]) : [],
+          phones: Array.isArray(row.phones) ? (row.phones as string[]) : [],
+          occupation: row.occupation ? String(row.occupation) : undefined,
+          city: row.city ? String(row.city) : undefined,
+          country: row.country ? String(row.country) : "India",
+          tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+          marketing_consent: { granted: false },
+          created_at: String(row.created_at ?? ""),
+          updated_at: String(row.updated_at ?? ""),
+        }));
+        setContacts(mapped);
+        setIsLive(true);
+      })
+      .catch(() => {
+        setContacts(store.contacts);
+        setIsLive(false);
+      });
+  }, [user, activeOrgId, q]);
 
   return (
     <AppShell orgName={store.org.name}>
       <div className="space-y-6">
-        <div className="border-b border-[rgba(108,122,137,0.18)] pb-5">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">
-            Module 3 · Private Directory (DPDP 2023 Ready)
-          </p>
-          <h1 className="font-display text-3xl font-semibold text-[#1D252D] mt-1">
-            Contacts Directory
-          </h1>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[rgba(108,122,137,0.18)] pb-5">
+          <div>
+            <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">
+              Module 3 · Private Directory (DPDP 2023 Ready) {isLive ? "· Live" : "· Demo"}
+            </p>
+            <h1 className="font-display text-3xl font-semibold text-[#1D252D] mt-1">
+              Contacts Directory
+            </h1>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-[#6C7A89] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search contacts..."
+              className="editorial-input w-full pl-9 pr-3 py-1.5 rounded-lg text-sm"
+            />
+          </div>
         </div>
 
         <div className="editorial-panel rounded-xl overflow-hidden">
@@ -32,14 +93,14 @@ export default function ContactsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[rgba(108,122,137,0.12)]">
-                {store.contacts.map((c) => (
+                {contacts.map((c) => (
                   <tr key={c.id} className="hover:bg-[#F8FAFC]/60">
                     <td className="py-4 px-5">
                       <p className="font-medium text-[#1D252D]">
                         {c.display_name}
                       </p>
                       <p className="text-xs text-[#5A6775]">
-                        {c.occupation} ·{" "}
+                        {c.occupation ?? "—"} ·{" "}
                         <span className="capitalize">{c.kind}</span>
                       </p>
                     </td>
@@ -61,7 +122,8 @@ export default function ContactsPage() {
                       <div className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5" />
                         <span>
-                          {c.city}, {c.country}
+                          {c.city ? `${c.city}, ` : ""}
+                          {c.country}
                         </span>
                       </div>
                     </td>
