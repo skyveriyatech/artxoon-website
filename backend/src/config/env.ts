@@ -8,8 +8,13 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .default("postgresql://artxoon:artxoon_dev_password@localhost:5432/artxoon"),
+  DIRECT_URL: z.string().optional(),
+  DATABASE_SSL: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
   S3_ENDPOINT: z.string().optional(),
-  S3_REGION: z.string().default("ap-south-1"),
+  S3_REGION: z.string().default("auto"),
   S3_BUCKET: z.string().default("artxoon-vault"),
   S3_ACCESS_KEY_ID: z.string().default("minioadmin"),
   S3_SECRET_ACCESS_KEY: z.string().default("minioadmin_password"),

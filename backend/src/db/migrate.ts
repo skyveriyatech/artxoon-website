@@ -1,10 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { pool } from "./pool.js";
+import pg from "pg";
+import { env } from "../config/env.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDir = path.resolve(__dirname, "../../db/migrations");
+
+const connectionString = env.DIRECT_URL || env.DATABASE_URL;
+const useSsl =
+  env.DATABASE_SSL ??
+  (connectionString.includes("sslmode=require") ||
+    connectionString.includes("neon.tech"));
+const pool = new pg.Pool({
+  connectionString,
+  ...(useSsl ? { ssl: { rejectUnauthorized: true } } : {}),
+});
 
 async function migrate() {
   const client = await pool.connect();

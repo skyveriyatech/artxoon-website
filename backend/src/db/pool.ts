@@ -3,8 +3,14 @@ import { env } from "../config/env.js";
 
 export type AppRole = "owner" | "admin" | "staff" | "viewer" | "operator";
 
+const useSsl =
+  env.DATABASE_SSL ??
+  (env.DATABASE_URL.includes("sslmode=require") ||
+    env.DATABASE_URL.includes("neon.tech"));
+
 export const pool = new pg.Pool({
   connectionString: env.DATABASE_URL,
+  ...(useSsl ? { ssl: { rejectUnauthorized: true } } : {}),
   max: 20,
   idleTimeoutMillis: 30_000,
 });
