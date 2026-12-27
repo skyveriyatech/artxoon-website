@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { formatDateIN, formatINR } from "@/lib/format";
 import { Enquiry, EnquiryStage } from "@/lib/types";
 
@@ -19,13 +18,12 @@ const STAGES: EnquiryStage[] = [
 
 export default function EnquiriesPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
-  const [enquiries, setEnquiries] = useState<Enquiry[]>(store.enquiries);
+  const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [isLive, setIsLive] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
-      setEnquiries(store.enquiries);
+      setEnquiries([]);
       setIsLive(false);
       return;
     }
@@ -52,13 +50,13 @@ export default function EnquiriesPage() {
         setIsLive(true);
       })
       .catch(() => {
-        setEnquiries(store.enquiries);
+        setEnquiries([]);
         setIsLive(false);
       });
   }, [user, activeOrgId]);
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-6">
         <div className="border-b border-[rgba(108,122,137,0.18)] pb-5">
           <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">

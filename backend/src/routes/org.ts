@@ -4,6 +4,7 @@ import { withTenant } from "../db/pool.js";
 import { Errors } from "../lib/errors.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { logActivity } from "../middleware/audit.js";
+import { enqueueJob, JOB_QUEUES } from "../lib/jobs.js";
 
 export const orgRouter = Router();
 orgRouter.use(requireAuth);
@@ -273,9 +274,14 @@ orgRouter.post("/export", requirePermission("billing_export_delete"), async (req
         ip: req.ip,
       });
     });
+    const jobId = await enqueueJob(JOB_QUEUES.EXPORT_FULL, {
+      org_id: req.auth!.orgId,
+      requested_by: req.auth!.userId,
+    });
     res.status(202).json({
       data: {
-        status: "queued",
+        status: jobId ? "queued" : "pending",
+        job_id: jobId,
         message: "Full export job queued. Download link will be ready within 24 hours.",
       },
     });

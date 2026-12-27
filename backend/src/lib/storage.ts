@@ -2,6 +2,7 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env } from "../config/env.js";
@@ -41,4 +42,64 @@ export async function createPresignedDownloadUrl(
     Key: storageKey,
   });
   return getSignedUrl(s3, command, { expiresIn: SIGNED_URL_EXPIRES_SECONDS });
+}
+
+export async function verifyUploadedObject(
+  storageKey: string
+): Promise<{ exists: true; contentLength: number | null; contentType: string | null } | { exists: false }> {
+  try {
+    const res = await s3.send(
+      new HeadObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: storageKey,
+      })
+    );
+    return {
+      exists: true,
+      contentLength: typeof res.ContentLength === "number" ? res.ContentLength : null,
+      contentType: res.ContentType ?? null,
+    };
+  } catch (err: unknown) {
+    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    const name = (err as { name?: string })?.name;
+    if (status === 404 || name === "NotFound" || name === "NoSuchKey") {
+      return { exists: false };
+    }
+    throw err;
+  }
+}
+
+export async function getObjectText(
+  storageKey: string,
+  maxBytes = 10 * 1024 * 1024
+): Promise<string> {
+  const res = await s3.send(
+    new GetObjectCommand({
+      Bucket: env.S3_BUCKET,
+      Key: storageKey,
+    })
+  );
+  if (!res.Body) throw new Error("Empty object body");
+  if (typeof res.ContentLength === "number" && res.ContentLength > maxBytes) {
+    throw new Error(`File exceeds maximum readable size (${maxBytes} bytes)`);
+  }
+  return res.Body.transformToString("utf-8");
+}
+
+export async function putObjectBuffer(
+  storageKey: string,
+  body: Buffer | string,
+  mime: string
+): Promise<number> {
+  const buf = typeof body === "string" ? Buffer.from(body, "utf-8") : body;
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: env.S3_BUCKET,
+      Key: storageKey,
+      Body: buf,
+      ContentType: mime,
+      ContentLength: buf.byteLength,
+    })
+  );
+  return buf.byteLength;
 }

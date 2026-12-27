@@ -5,7 +5,6 @@ import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { formatDateIN, formatINR } from "@/lib/format";
 import {
   AlertCircle,
@@ -38,50 +37,47 @@ interface LiveDashboardData {
 
 export default function DashboardPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
   const [live, setLive] = useState<LiveDashboardData | null>(null);
+  const [contactsCount, setContactsCount] = useState<number>(0);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
       setLive(null);
+      setContactsCount(0);
       return;
     }
-    backendApi
-      .dashboard()
-      .then((res) => setLive(res.data))
-      .catch(() => setLive(null));
+    setLoading(true);
+    Promise.all([
+      backendApi.dashboard(),
+      backendApi.listContacts().catch(() => ({ data: [] })),
+    ])
+      .then(([dashRes, contactsRes]) => {
+        setLive(dashRes.data);
+        setContactsCount((contactsRes.data ?? []).length);
+      })
+      .catch(() => {
+        setLive(null);
+        setContactsCount(0);
+      })
+      .finally(() => setLoading(false));
   }, [user, activeOrgId]);
 
-  const demoCompleteness = Math.round(
-    store.artworks.reduce((sum, a) => sum + a.completeness_pct, 0) /
-      Math.max(1, store.artworks.length)
-  );
-  const demoUnpaid = store.salesDocuments.filter(
-    (d) => d.payment_status === "Unpaid" || d.payment_status === "Part-paid"
-  );
-  const demoOpenEnquiries = store.enquiries.filter(
-    (e) => e.stage !== "Won" && e.stage !== "Lost"
-  );
-
-  const artworkCount = live ? live.artworks.total : store.artworks.length;
-  const avgCompleteness = live ? live.artworks.avg_completeness : demoCompleteness;
-  const openEnquiriesCount = live ? live.enquiries.open_count : demoOpenEnquiries.length;
-  const pipelinePaise = live
-    ? Number(live.enquiries.pipeline_paise)
-    : demoOpenEnquiries.reduce((sum, e) => sum + e.value_paise, 0);
-  const unpaidCount = live ? live.invoices.unpaid_count : demoUnpaid.length;
-  const unpaidDuePaise = live
-    ? Number(live.invoices.due_paise)
-    : demoUnpaid.reduce((sum, d) => sum + d.total_paise, 0);
+  const artworkCount = live?.artworks.total ?? 0;
+  const avgCompleteness = live?.artworks.avg_completeness ?? 0;
+  const openEnquiriesCount = live?.enquiries.open_count ?? 0;
+  const pipelinePaise = Number(live?.enquiries.pipeline_paise ?? 0);
+  const unpaidCount = live?.invoices.unpaid_count ?? 0;
+  const unpaidDuePaise = Number(live?.invoices.due_paise ?? 0);
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-8">
         {/* Editorial Header */}
         <div className="architectural-grid rounded-2xl border border-[rgba(108,122,137,0.18)] bg-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">
-              Gallery Operations · Overview {live ? "· Live" : "· Demo"}
+              Gallery Operations · Overview {loading ? "· Loading..." : live ? "· Live" : ""}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1D252D] mt-1">
               Every record ready in under a minute.
@@ -163,7 +159,7 @@ export default function DashboardPage() {
               <Users className="w-4 h-4 text-[#6C7A89]" />
             </div>
             <p className="font-display text-3xl font-semibold text-[#1D252D] mt-2">
-              {store.contacts.length}
+              {contactsCount}
             </p>
             <p className="text-xs text-[#5A6775] mt-1">
               Artists, collectors & institutions
@@ -177,45 +173,6 @@ export default function DashboardPage() {
             <div className="editorial-panel rounded-xl p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-xl font-semibold text-[#1D252D]">
-                  Follow-ups Due & Recent Enquiries
-                </h2>
-                <Link
-                  href="/enquiries"
-                  className="text-xs font-medium text-[#6C7A89] hover:text-[#1D252D] inline-flex items-center gap-1"
-                >
-                  View board <ArrowUpRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-              <div className="divide-y divide-[rgba(108,122,137,0.12)]">
-                {store.enquiries.map((enq) => (
-                  <div
-                    key={enq.id}
-                    className="py-3 flex items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="text-sm font-medium text-[#1D252D]">
-                        {enq.contact_name}
-                      </p>
-                      <p className="text-xs text-[#5A6775] mt-0.5">
-                        {enq.notes}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F1F5F9] text-[#1D252D]">
-                        {enq.stage}
-                      </span>
-                      <p className="text-[11px] text-[#5A6775] mt-1">
-                        Due {formatDateIN(enq.next_follow_up_at)}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="editorial-panel rounded-xl p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-display text-xl font-semibold text-[#1D252D]">
                   Expiring Consignments & Agreements
                 </h2>
                 <Link
@@ -226,50 +183,21 @@ export default function DashboardPage() {
                 </Link>
               </div>
               <div className="divide-y divide-[rgba(108,122,137,0.12)]">
-                {live ? (
-                  live.expiring_agreements.length === 0 ? (
-                    <p className="py-3 text-xs text-[#5A6775]">
-                      No agreements expiring within 30 days.
-                    </p>
-                  ) : (
-                    live.expiring_agreements.map((agr) => (
-                      <div
-                        key={agr.id}
-                        className="py-3 flex items-center justify-between gap-4"
-                      >
-                        <p className="text-sm font-medium text-[#1D252D] capitalize">
-                          {agr.type.replace("_", " ")}
-                        </p>
-                        <div className="text-right shrink-0">
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            {agr.status}
-                          </span>
-                          <p className="text-[11px] text-[#5A6775] mt-1">
-                            Ends {formatDateIN(agr.end_date)}
-                          </p>
-                        </div>
-                      </div>
-                    ))
-                  )
+                {!live || live.expiring_agreements.length === 0 ? (
+                  <p className="py-3 text-xs text-[#5A6775]">
+                    {user
+                      ? "No agreements expiring within 30 days."
+                      : "Sign in to view live agreements."}
+                  </p>
                 ) : (
-                  store.agreements.map((agr) => (
+                  live.expiring_agreements.map((agr) => (
                     <div
                       key={agr.id}
                       className="py-3 flex items-center justify-between gap-4"
                     >
-                      <div>
-                        <p className="text-sm font-medium text-[#1D252D]">
-                          {agr.counterparty_name} ·{" "}
-                          <span className="capitalize">
-                            {agr.type.replace("_", " ")}
-                          </span>
-                        </p>
-                        <p className="text-xs text-[#5A6775] mt-0.5">
-                          {agr.commission_pct}% commission ·{" "}
-                          {agr.artwork_ids.length} artwork(s)
-                        </p>
-                      </div>
+                      <p className="text-sm font-medium text-[#1D252D] capitalize">
+                        {agr.type.replace("_", " ")}
+                      </p>
                       <div className="text-right shrink-0">
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-[#10B981]">
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -292,34 +220,25 @@ export default function DashboardPage() {
               Audit & Activity Log
             </h2>
             <div className="space-y-4">
-              {live
-                ? live.recent_activity.map((log) => (
-                    <div
-                      key={log.id}
-                      className="border-l-2 border-[#6C7A89] pl-3 py-0.5"
-                    >
-                      <p className="text-xs font-medium text-[#1D252D]">
-                        {log.action}
-                      </p>
-                      <p className="text-[11px] text-[#5A6775] mt-1">
-                        {log.actor_kind} · {formatDateIN(log.at)}
-                      </p>
-                    </div>
-                  ))
-                : store.activityLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="border-l-2 border-[#6C7A89] pl-3 py-0.5"
-                    >
-                      <p className="text-xs font-medium text-[#1D252D]">
-                        {log.action}
-                      </p>
-                      <p className="text-[11px] text-[#5A6775] mt-1">
-                        {log.actor_name} ({log.actor_kind}) ·{" "}
-                        {formatDateIN(log.at)}
-                      </p>
-                    </div>
-                  ))}
+              {!live || live.recent_activity.length === 0 ? (
+                <p className="text-xs text-[#5A6775]">
+                  {user ? "No recent activity yet." : "Sign in to view activity."}
+                </p>
+              ) : (
+                live.recent_activity.map((log) => (
+                  <div
+                    key={log.id}
+                    className="border-l-2 border-[#6C7A89] pl-3 py-0.5"
+                  >
+                    <p className="text-xs font-medium text-[#1D252D]">
+                      {log.action}
+                    </p>
+                    <p className="text-[11px] text-[#5A6775] mt-1">
+                      {log.actor_kind} · {formatDateIN(log.at)}
+                    </p>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

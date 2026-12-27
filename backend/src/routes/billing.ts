@@ -73,10 +73,12 @@ billingRouter.post("/webhooks/razorpay", async (req, res, next) => {
       throw Errors.unauthorized("Missing x-razorpay-signature header");
     }
 
-    const rawBody = JSON.stringify(req.body);
+    if (!req.rawBody) {
+      throw Errors.badRequest("Missing raw request body for signature verification");
+    }
     const expected = crypto
       .createHmac("sha256", env.RAZORPAY_WEBHOOK_SECRET)
-      .update(rawBody)
+      .update(req.rawBody)
       .digest("hex");
 
     const sigBuf = Buffer.from(signature);

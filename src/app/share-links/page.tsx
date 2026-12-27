@@ -5,20 +5,18 @@ import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { ShareLink } from "@/lib/types";
 import { formatDateIN } from "@/lib/format";
 import { ExternalLink, Eye, Share2 } from "lucide-react";
 
 export default function ShareLinksPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
-  const [links, setLinks] = useState<ShareLink[]>(store.shareLinks);
+  const [links, setLinks] = useState<ShareLink[]>([]);
   const [isLive, setIsLive] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
-      setLinks(store.shareLinks);
+      setLinks([]);
       setIsLive(false);
       return;
     }
@@ -44,13 +42,13 @@ export default function ShareLinksPage() {
         setIsLive(true);
       })
       .catch(() => {
-        setLinks(store.shareLinks);
+        setLinks([]);
         setIsLive(false);
       });
   }, [user, activeOrgId]);
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-6">
         <div className="border-b border-[rgba(108,122,137,0.18)] pb-5">
           <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">

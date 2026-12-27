@@ -4,27 +4,18 @@ import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { Contact } from "@/lib/types";
 import { Mail, Phone, MapPin, CheckCircle2, XCircle, Search } from "lucide-react";
 
 export default function ContactsPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
-  const [contacts, setContacts] = useState<Contact[]>(store.contacts);
+  const [contacts, setContacts] = useState<Contact[]>([]);
   const [q, setQ] = useState("");
   const [isLive, setIsLive] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
-      const needle = q.trim().toLowerCase();
-      setContacts(
-        needle
-          ? store.contacts.filter((c) =>
-              c.display_name.toLowerCase().includes(needle)
-            )
-          : store.contacts
-      );
+      setContacts([]);
       setIsLive(false);
       return;
     }
@@ -51,13 +42,13 @@ export default function ContactsPage() {
         setIsLive(true);
       })
       .catch(() => {
-        setContacts(store.contacts);
+        setContacts([]);
         setIsLive(false);
       });
   }, [user, activeOrgId, q]);
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[rgba(108,122,137,0.18)] pb-5">
           <div>

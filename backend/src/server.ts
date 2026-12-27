@@ -6,9 +6,8 @@ import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { ApiError } from "./lib/errors.js";
 import { createRateLimiter } from "./middleware/rateLimit.js";
-import { idempotencyMiddleware } from "./middleware/idempotency.js";
 import { openApiRouter } from "./routes/openapi.js";
-import { authRouter } from "./routes/auth.js";
+import { authRouter, meRouter } from "./routes/auth.js";
 import { orgRouter } from "./routes/org.js";
 import { artworksRouter } from "./routes/artworks.js";
 import { filesRouter, documentsRouter } from "./routes/files.js";
@@ -34,7 +33,14 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: "2mb" }));
+app.use(
+  express.json({
+    limit: "2mb",
+    verify: (req, _res, buf) => {
+      (req as Request).rawBody = buf;
+    },
+  })
+);
 app.use(cookieParser());
 
 // Health check
@@ -45,12 +51,12 @@ app.get("/health", (_req, res) => {
 // Mount /api/v1 router
 const v1 = express.Router();
 
-// Global authenticated-scale rate limit (600 req/min per user/IP, Section 5.1)
+// Global IP rate limit on /api/v1 (authenticated per-user limit & idempotency run inside requireAuth)
 v1.use(createRateLimiter(600, 60_000));
-v1.use(idempotencyMiddleware);
 
 v1.use("/", openApiRouter);
 v1.use("/auth", authRouter);
+v1.use("/me", meRouter);
 v1.use("/org", orgRouter);
 v1.use("/artworks", artworksRouter);
 v1.use("/files", filesRouter);

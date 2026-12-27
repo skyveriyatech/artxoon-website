@@ -5,9 +5,17 @@ import { pool } from "../db/pool.js";
 import { Errors } from "../lib/errors.js";
 import { randomToken, sha256 } from "../lib/id.js";
 import { sendTransactionalEmail } from "../lib/email.js";
-import { requireAuth } from "../middleware/auth.js";
+import {
+  generateTotpSecret,
+  buildOtpAuthUri,
+  encryptSecret,
+  decryptSecret,
+  verifyTotpCode,
+} from "../lib/totp.js";
+import { requireAuth, requireSession } from "../middleware/auth.js";
 
 export const authRouter = Router();
+export const meRouter = Router();
 
 const magicLinkSchema = z.object({
   email: z.string().email(),
@@ -28,7 +36,8 @@ authRouter.post("/magic-link", async (req, res, next) => {
       [normalizedEmail, tokenHash, expiresAt]
     );
 
-    const callbackUrl = `${env.APP_BASE_URL}/api/v1/auth/callback?token=${encodeURIComponent(rawToken)}`;
+    const baseUrl = env.APP_BASE_URL.replace(/\/+$/, "");
+    const callbackUrl = `${baseUrl}/auth/callback?token=${encodeURIComponent(rawToken)}`;
     await sendTransactionalEmail({
       to: normalizedEmail,
       subject: "Your ArtXoon sign-in link",
@@ -116,25 +125,41 @@ authRouter.post("/logout", async (req, res, next) => {
   }
 });
 
-// GET /api/v1/me
-authRouter.get("/me", requireAuth, async (req, res, next) => {
+// GET /api/v1/me (X-Org-Id is optional; falls back to first membership)
+meRouter.get("/", requireSession, async (req, res, next) => {
   try {
-    const { rows } = await pool.query(
-      `SELECT m.org_id, o.name AS org_name, m.role
-       FROM memberships m
-       JOIN organisations o ON o.id = m.org_id
-       WHERE m.user_id = $1 AND m.deleted_at IS NULL AND o.deleted_at IS NULL`,
-      [req.auth!.userId]
-    );
+    const user = req.sessionUser!;
+    const [{ rows }, { rows: userRows }] = await Promise.all([
+      pool.query(
+        `SELECT m.org_id, o.name AS org_name, m.role
+         FROM memberships m
+         JOIN organisations o ON o.id = m.org_id
+         WHERE m.user_id = $1 AND m.deleted_at IS NULL AND o.deleted_at IS NULL
+         ORDER BY m.created_at ASC`,
+        [user.userId]
+      ),
+      pool.query(
+        `SELECT totp_secret_encrypted FROM users WHERE id = $1`,
+        [user.userId]
+      ),
+    ]);
+    const totpRaw = (userRows[0]?.totp_secret_encrypted as string | null) ?? null;
+    const twoFaEnabled = Boolean(totpRaw && !totpRaw.startsWith("pending:"));
+    const requestedOrgId = req.header("x-org-id");
+    const active = requestedOrgId
+      ? rows.find((m) => m.org_id === requestedOrgId) ?? rows[0] ?? null
+      : rows[0] ?? null;
+
     res.json({
       data: {
         user: {
-          id: req.auth!.userId,
-          email: req.auth!.email,
-          name: req.auth!.name,
+          id: user.userId,
+          email: user.email,
+          name: user.name,
+          two_fa_enabled: twoFaEnabled,
         },
-        active_org_id: req.auth!.orgId,
-        active_role: req.auth!.role,
+        active_org_id: active?.org_id ?? null,
+        active_role: active?.role ?? null,
         memberships: rows,
       },
     });
@@ -143,15 +168,77 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
   }
 });
 
-// POST /api/v1/me/2fa
-authRouter.post("/me/2fa", requireAuth, async (_req, res) => {
-  // TOTP enrollment secret placeholder — encrypt with KMS/app key in production
-  const secret = randomToken("totp", 16);
-  res.json({
-    data: {
-      configured: false,
-      setup_secret: secret,
-      message: "Scan setup_secret in authenticator app and confirm with a 6-digit code.",
-    },
-  });
+// POST /api/v1/me/2fa — begin TOTP enrollment (encrypts & persists pending secret)
+meRouter.post("/2fa", requireAuth, async (req, res, next) => {
+  try {
+    const secret = generateTotpSecret();
+    const pendingEncrypted = `pending:${encryptSecret(secret)}`;
+    await pool.query(
+      `UPDATE users SET totp_secret_encrypted = $2, updated_at = now() WHERE id = $1`,
+      [req.auth!.userId, pendingEncrypted]
+    );
+    res.json({
+      data: {
+        configured: false,
+        setup_secret: secret,
+        otpauth_uri: buildOtpAuthUri(req.auth!.email, secret),
+        message: "Scan the otpauth_uri in your authenticator app and confirm with POST /api/v1/me/2fa/verify.",
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/v1/me/2fa/verify — confirm a 6-digit TOTP code and enable 2FA
+meRouter.post("/2fa/verify", requireAuth, async (req, res, next) => {
+  try {
+    const { code } = z.object({ code: z.string().min(6).max(10) }).parse(req.body);
+    const { rows } = await pool.query(
+      `SELECT totp_secret_encrypted FROM users WHERE id = $1`,
+      [req.auth!.userId]
+    );
+    const stored = (rows[0]?.totp_secret_encrypted as string | null) ?? null;
+    if (!stored) throw Errors.badRequest("2FA enrollment has not been started");
+
+    const secret = decryptSecret(stored);
+    if (!verifyTotpCode(secret, code)) {
+      throw Errors.unauthorized("Invalid 6-digit authenticator code");
+    }
+
+    if (stored.startsWith("pending:")) {
+      await pool.query(
+        `UPDATE users SET totp_secret_encrypted = $2, updated_at = now() WHERE id = $1`,
+        [req.auth!.userId, stored.slice("pending:".length)]
+      );
+    }
+
+    res.json({ data: { configured: true, verified: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/v1/me/2fa — disable 2FA (requires current 6-digit code if active)
+meRouter.delete("/2fa", requireAuth, async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT totp_secret_encrypted FROM users WHERE id = $1`,
+      [req.auth!.userId]
+    );
+    const stored = (rows[0]?.totp_secret_encrypted as string | null) ?? null;
+    if (stored && !stored.startsWith("pending:")) {
+      const { code } = z.object({ code: z.string().min(6).max(10) }).parse(req.body ?? {});
+      if (!verifyTotpCode(decryptSecret(stored), code)) {
+        throw Errors.unauthorized("Invalid 6-digit authenticator code");
+      }
+    }
+    await pool.query(
+      `UPDATE users SET totp_secret_encrypted = NULL, updated_at = now() WHERE id = $1`,
+      [req.auth!.userId]
+    );
+    res.json({ data: { configured: false } });
+  } catch (err) {
+    next(err);
+  }
 });

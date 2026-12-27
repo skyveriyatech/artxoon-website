@@ -2,9 +2,15 @@ import { Router } from "express";
 import { withTenant } from "../db/pool.js";
 import { Errors } from "../lib/errors.js";
 import { uuidv7 } from "../lib/id.js";
-import { createPresignedUploadUrl, createPresignedDownloadUrl } from "../lib/storage.js";
+import {
+  createPresignedUploadUrl,
+  createPresignedDownloadUrl,
+  verifyUploadedObject,
+  MAX_UPLOAD_BYTES,
+} from "../lib/storage.js";
 import { presignFileSchema, createDocumentSchema } from "../schemas/index.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
+import { enqueueJob, JOB_QUEUES } from "../lib/jobs.js";
 
 export const filesRouter = Router();
 filesRouter.use(requireAuth);
@@ -37,15 +43,47 @@ filesRouter.post("/presign", requirePermission("edit_records"), async (req, res,
 // POST /api/v1/files/:id/complete
 filesRouter.post("/:id/complete", requirePermission("edit_records"), async (req, res, next) => {
   try {
-    const file = await withTenant(req.auth!, async (client) => {
+    const existing = await withTenant(req.auth!, async (client) => {
       const { rows } = await client.query(
-        `UPDATE files SET updated_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING *`,
+        `SELECT id, storage_key, size_bytes FROM files WHERE id = $1 AND deleted_at IS NULL`,
         [req.params.id]
       );
       return rows[0] ?? null;
     });
-    if (!file) throw Errors.notFound("File not found");
-    res.json({ data: file });
+    if (!existing) throw Errors.notFound("File not found");
+
+    const head = await verifyUploadedObject(existing.storage_key);
+    if (!head.exists) {
+      throw Errors.badRequest("Uploaded file not found in storage");
+    }
+    if (head.contentLength !== null && head.contentLength > MAX_UPLOAD_BYTES) {
+      throw Errors.badRequest("Uploaded file exceeds maximum allowed size (50 MB)");
+    }
+
+    const file = await withTenant(req.auth!, async (client) => {
+      const { rows } = await client.query(
+        `UPDATE files
+         SET size_bytes = COALESCE($2, size_bytes),
+             updated_at = now()
+         WHERE id = $1 AND deleted_at IS NULL
+         RETURNING *`,
+        [req.params.id, head.contentLength]
+      );
+      return rows[0] ?? null;
+    });
+    if (String(file.mime ?? "").startsWith("image/")) {
+      await enqueueJob(JOB_QUEUES.IMAGE_THUMBNAIL, {
+        org_id: req.auth!.orgId,
+        file_id: file.id,
+      });
+    }
+    res.json({
+      data: {
+        ...file,
+        verified: true,
+        scan_note: "Object verified in storage; malware scanning engine is not configured.",
+      },
+    });
   } catch (err) {
     next(err);
   }

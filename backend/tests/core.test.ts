@@ -3,7 +3,15 @@ import { computeLineTax, getFinancialYear, formatDocumentNumber } from "../src/l
 import { amountInWordsINR, formatDateIST, formatINR } from "../src/lib/money.js";
 import { computeCompleteness } from "../src/lib/completeness.js";
 import { canPerform, sanitizeArtworkForRole } from "../src/lib/permissions.js";
-import { toCSV } from "../src/lib/csv.js";
+import { toCSV, parseCSV } from "../src/lib/csv.js";
+import {
+  generateTotpSecret,
+  generateTotpCode,
+  verifyTotpCode,
+  encryptSecret,
+  decryptSecret,
+  buildOtpAuthUri,
+} from "../src/lib/totp.js";
 
 describe("GST tax calculation", () => {
   it("splits intra-state tax evenly into CGST + SGST", () => {
@@ -134,5 +142,36 @@ describe("CSV export safety", () => {
   it("neutralizes formula injection cells", () => {
     const csv = toCSV(["Name", "Formula"], [["Alice", "=SUM(A1:A2)"]]);
     expect(csv).toContain(`"'=SUM(A1:A2)"`);
+  });
+
+  it("parses quoted CSV fields, escaped quotes, and BOM", () => {
+    const input = '\uFEFFtitle,price\r\n"Dusk, ""Malabar""",500000\r\n"Monsoon",250000\n';
+    const { headers, rows } = parseCSV(input);
+    expect(headers).toEqual(["title", "price"]);
+    expect(rows).toEqual([
+      ['Dusk, "Malabar"', "500000"],
+      ["Monsoon", "250000"],
+    ]);
+  });
+});
+
+describe("TOTP 2FA", () => {
+  it("generates, verifies, and rejects TOTP codes", () => {
+    const secret = generateTotpSecret();
+    const now = 1_700_000_000_000;
+    const code = generateTotpCode(secret, now);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(verifyTotpCode(secret, code, 1, now)).toBe(true);
+    expect(verifyTotpCode(secret, code, 1, now + 30_000)).toBe(true);
+    expect(verifyTotpCode(secret, code, 0, now + 60_000)).toBe(false);
+    expect(verifyTotpCode(secret, "abcdef", 1, now)).toBe(false);
+    expect(buildOtpAuthUri("owner@artxoon.com", secret)).toContain("otpauth://totp/");
+  });
+
+  it("encrypts and decrypts TOTP secrets with AES-256-GCM", () => {
+    const secret = generateTotpSecret();
+    const encrypted = `pending:${encryptSecret(secret)}`;
+    expect(encrypted).not.toContain(secret);
+    expect(decryptSecret(encrypted)).toBe(secret);
   });
 });

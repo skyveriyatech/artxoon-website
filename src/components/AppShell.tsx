@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -22,7 +22,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { Role } from "@/lib/types";
-import { getStore } from "@/lib/store";
+import { backendApi } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 
 const NAV_ITEMS = [
@@ -39,7 +39,7 @@ const NAV_ITEMS = [
 
 export function AppShell({
   children,
-  orgName = "Tarq & Kala Contemporary",
+  orgName = "ArtXoon Workspace",
 }: {
   children: React.ReactNode;
   orgName?: string;
@@ -47,53 +47,47 @@ export function AppShell({
   const pathname = usePathname();
   const { user, memberships, activeOrgId, activeRole, switchOrg, logout, isLiveBackend } =
     useAuth();
-  const [role, setRole] = useState<Role>("owner");
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<
+    Array<{ label: string; sub: string; type: string; href: string }>
+  >([]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const activeMembership = memberships.find((m) => m.org_id === activeOrgId);
   const displayedOrgName = activeMembership?.org_name ?? orgName;
-  const displayedRole: Role = activeRole ?? role;
 
-  const store = getStore();
-  const q = searchQuery.trim().toLowerCase();
-  const searchResults = q
-    ? [
-        ...store.artworks
-          .filter(
-            (a) =>
-              a.title.toLowerCase().includes(q) ||
-              a.artist_name.toLowerCase().includes(q) ||
-              a.inventory_no.toLowerCase().includes(q)
-          )
-          .map((a) => ({
-            label: a.title,
-            sub: `${a.inventory_no} · ${a.artist_name}`,
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (!q || !user || !activeOrgId) {
+      setSearchResults([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      Promise.all([
+        backendApi.listArtworks({ q }).catch(() => ({ data: [] })),
+        backendApi.listContacts(q).catch(() => ({ data: [] })),
+      ]).then(([artRes, conRes]) => {
+        const items: Array<{ label: string; sub: string; type: string; href: string }> = [
+          ...(artRes.data ?? []).slice(0, 3).map((a) => ({
+            label: String(a.title ?? "Untitled"),
+            sub: [a.inventory_no, a.artist_name].filter(Boolean).join(" · ") || "Artwork",
             type: "Artwork",
             href: "/artworks",
           })),
-        ...store.contacts
-          .filter((c) => c.display_name.toLowerCase().includes(q))
-          .map((c) => ({
-            label: c.display_name,
-            sub: c.occupation ?? c.kind,
+          ...(conRes.data ?? []).slice(0, 3).map((c) => ({
+            label: String(c.display_name ?? "Contact"),
+            sub: String(c.occupation ?? c.kind ?? ""),
             type: "Contact",
             href: "/contacts",
           })),
-        ...store.salesDocuments
-          .filter(
-            (d) =>
-              d.number.toLowerCase().includes(q) ||
-              d.buyer_name.toLowerCase().includes(q)
-          )
-          .map((d) => ({
-            label: d.number,
-            sub: d.buyer_name,
-            type: "Invoice",
-            href: "/sales",
-          })),
-      ].slice(0, 6)
-    : [];
+        ];
+        setSearchResults(items.slice(0, 6));
+      });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery, user, activeOrgId]);
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC]">
@@ -161,28 +155,13 @@ export function AppShell({
           <div className="editorial-ivory rounded-lg p-3">
             <div className="flex items-center gap-2 text-xs font-medium text-[#1D252D]">
               <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-              <span>{isLiveBackend ? "Live API · RLS Active" : "Demo Preview · RLS Ready"}</span>
+              <span>{isLiveBackend ? "Live API · RLS Active" : "Not signed in"}</span>
             </div>
             <p className="text-[11px] text-[#5A6775] mt-1">
               Active Role:{" "}
-              {activeRole ? (
-                <span className="font-semibold text-[#1D252D] capitalize">
-                  {activeRole}
-                </span>
-              ) : (
-                <select
-                  value={displayedRole}
-                  onChange={(e) => setRole(e.target.value as Role)}
-                  className="bg-transparent font-semibold text-[#1D252D] underline cursor-pointer"
-                  aria-label="Switch active role"
-                >
-                  <option value="owner">Owner</option>
-                  <option value="admin">Admin</option>
-                  <option value="staff">Staff</option>
-                  <option value="viewer">Viewer</option>
-                  <option value="operator">Operator</option>
-                </select>
-              )}
+              <span className="font-semibold text-[#1D252D] capitalize">
+                {(activeRole as Role | null) ?? "—"}
+              </span>
             </p>
           </div>
           {user ? (
@@ -204,7 +183,7 @@ export function AppShell({
             </Link>
           )}
           <a
-            href="mailto:support@artxoon.in?subject=Support%20Request%20-%20Tarq%20%26%20Kala"
+            href="mailto:support@artxoon.in?subject=Support%20Request"
             className="flex items-center gap-2 text-xs text-[#5A6775] hover:text-[#1D252D] px-2 py-1"
           >
             <HelpCircle className="w-4 h-4" />

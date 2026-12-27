@@ -6,6 +6,7 @@ import { getFinancialYear, formatDocumentNumber } from "../lib/tax.js";
 import { issueCertificateSchema, revokeCertificateSchema } from "../schemas/index.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { logActivity } from "../middleware/audit.js";
+import { enqueueJob, JOB_QUEUES } from "../lib/jobs.js";
 
 export const certificatesRouter = Router();
 certificatesRouter.use(requireAuth);
@@ -54,6 +55,13 @@ certificatesRouter.post(
         });
 
         return rows[0];
+      });
+
+      await enqueueJob(JOB_QUEUES.PDF_RENDER, {
+        kind: "coa",
+        org_id: req.auth!.orgId,
+        entity_id: cert.id,
+        requested_by: req.auth!.userId,
       });
 
       res.status(201).json({ data: cert });

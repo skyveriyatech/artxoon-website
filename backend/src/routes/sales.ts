@@ -6,6 +6,7 @@ import { toCSV } from "../lib/csv.js";
 import { createSalesDocSchema, recordPaymentSchema } from "../schemas/index.js";
 import { requireAuth, requirePermission } from "../middleware/auth.js";
 import { logActivity } from "../middleware/audit.js";
+import { enqueueJob, JOB_QUEUES } from "../lib/jobs.js";
 
 export const salesRouter = Router();
 salesRouter.use(requireAuth);
@@ -258,8 +259,14 @@ salesRouter.post("/:id/issue", requirePermission("issue_docs"), async (req, res,
         ip: req.ip,
       });
 
-      // 5. PDF rendering job would be enqueued to pg-boss here
       return updatedRows[0];
+    });
+
+    await enqueueJob(JOB_QUEUES.PDF_RENDER, {
+      kind: "sales_document",
+      org_id: req.auth!.orgId,
+      entity_id: issued.id,
+      requested_by: req.auth!.userId,
     });
 
     res.json({ data: issued });

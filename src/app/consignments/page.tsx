@@ -4,20 +4,18 @@ import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { Agreement } from "@/lib/types";
-import { formatDateIN, formatINR } from "@/lib/format";
+import { formatDateIN } from "@/lib/format";
 import { FileSignature, CheckCircle2, Clock } from "lucide-react";
 
 export default function ConsignmentsPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
-  const [agreements, setAgreements] = useState<Agreement[]>(store.agreements);
+  const [agreements, setAgreements] = useState<Agreement[]>([]);
   const [isLive, setIsLive] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
-      setAgreements(store.agreements);
+      setAgreements([]);
       setIsLive(false);
       return;
     }
@@ -45,13 +43,13 @@ export default function ConsignmentsPage() {
         setIsLive(true);
       })
       .catch(() => {
-        setAgreements(store.agreements);
+        setAgreements([]);
         setIsLive(false);
       });
   }, [user, activeOrgId]);
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-6">
         <div className="border-b border-[rgba(108,122,137,0.18)] pb-5">
           <p className="text-xs uppercase tracking-[0.2em] text-[#6C7A89] font-medium">
@@ -68,11 +66,7 @@ export default function ConsignmentsPage() {
               No agreements yet.
             </div>
           ) : (
-            agreements.map((agr) => {
-              const linkedWorks = store.artworks.filter((a) =>
-                agr.artwork_ids.includes(a.id)
-              );
-              return (
+            agreements.map((agr) => (
                 <div key={agr.id} className="editorial-panel rounded-xl p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="flex items-start gap-3">
@@ -107,45 +101,8 @@ export default function ConsignmentsPage() {
                       {agr.terms}
                     </p>
                   )}
-
-                  {linkedWorks.length > 0 && (
-                    <div className="mt-4">
-                      <p className="text-xs font-semibold text-[#1D252D] mb-2">
-                        Linked Artworks & Artist Settlement Share
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {linkedWorks.map((w) => {
-                          const artistShare = Math.round(
-                            (w.price_paise * (100 - agr.commission_pct)) / 100
-                          );
-                          return (
-                            <div
-                              key={w.id}
-                              className="border border-[rgba(108,122,137,0.18)] rounded-lg p-3 flex items-center justify-between text-xs"
-                            >
-                              <div>
-                                <p className="font-medium text-[#1D252D]">
-                                  {w.title}
-                                </p>
-                                <p className="text-[#5A6775]">{w.inventory_no}</p>
-                              </div>
-                              <div className="text-right">
-                                <p className="font-semibold text-[#1D252D]">
-                                  {formatINR(artistShare)}
-                                </p>
-                                <p className="text-[11px] text-[#5A6775]">
-                                  Artist share ({100 - agr.commission_pct}%)
-                                </p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
                 </div>
-              );
-            })
+              ))
           )}
         </div>
       </div>

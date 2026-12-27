@@ -4,20 +4,18 @@ import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/components/AuthProvider";
 import { backendApi } from "@/lib/api";
-import { getStore } from "@/lib/store";
 import { ArtEvent } from "@/lib/types";
 import { formatDateIN } from "@/lib/format";
 import { CalendarDays, CheckCircle2, Printer, UserCheck } from "lucide-react";
 
 export default function EventsPage() {
   const { user, activeOrgId } = useAuth();
-  const store = getStore();
-  const [events, setEvents] = useState<ArtEvent[]>(store.events);
+  const [events, setEvents] = useState<ArtEvent[]>([]);
   const [isLive, setIsLive] = useState(false);
 
   useEffect(() => {
     if (!user || !activeOrgId) {
-      setEvents(store.events);
+      setEvents([]);
       setIsLive(false);
       return;
     }
@@ -56,7 +54,7 @@ export default function EventsPage() {
         setIsLive(true);
       })
       .catch(() => {
-        setEvents(store.events);
+        setEvents([]);
         setIsLive(false);
       });
   }, [user, activeOrgId]);
@@ -92,7 +90,7 @@ export default function EventsPage() {
   }
 
   return (
-    <AppShell orgName={store.org.name}>
+    <AppShell>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[rgba(108,122,137,0.18)] pb-5">
           <div>
