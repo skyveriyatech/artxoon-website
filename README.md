@@ -116,7 +116,7 @@ When signed in at `/login` against a running backend, all dashboard modules auto
 | `SESSION_SECRET` | Random 32+ byte secret |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` | Private S3-compatible bucket config (`ap-south-1` in prod) |
 | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | Bucket credentials |
-| `RESEND_API_KEY` / `EMAIL_FROM` | Transactional staff email (logs dry-run if unset) |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `EMAIL_FROM` | Transactional staff email via Google Gmail SMTP (logs dry-run if unset) |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` | Subscription billing & verified webhooks |
 
 ## Production Notes

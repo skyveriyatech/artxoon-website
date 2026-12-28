@@ -153,8 +153,8 @@ export default function LoginPage() {
               <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
               Mumbai Region · RLS
             </span>
-            <Link href="/dashboard" className="hover:text-[#1D252D] underline">
-              Continue in demo preview
+            <Link href="/" className="hover:text-[#1D252D] underline">
+              Back to home
             </Link>
           </div>
         </div>

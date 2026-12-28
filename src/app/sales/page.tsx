@@ -118,7 +118,8 @@ export default function SalesPage() {
           </div>
           <button
             onClick={exportAccountantCSV}
-            className="btn-elegant-outline px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
+            disabled={docs.length === 0}
+            className="btn-elegant-outline px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
             Accountant GST Export (CSV)

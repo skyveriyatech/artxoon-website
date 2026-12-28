@@ -103,7 +103,8 @@ export default function EventsPage() {
           </div>
           <button
             onClick={() => window.print()}
-            className="no-print btn-elegant-outline px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
+            disabled={events.length === 0}
+            className="no-print btn-elegant-outline px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
             Print A4 Guest List

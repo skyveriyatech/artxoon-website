@@ -30,30 +30,39 @@ const STATUSES: ArtworkStatus[] = [
 export default function ArtworksPage() {
   const { user, activeOrgId } = useAuth();
   const [artworks, setArtworks] = useState<Artwork[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [selected, setSelected] = useState<Artwork | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [newTitle, setNewTitle] = useState("");
-  const [newMedium, setNewMedium] = useState("Oil on canvas");
-  const [newYear, setNewYear] = useState("2026");
-  const [newPrice, setNewPrice] = useState("500000");
+  const [newMedium, setNewMedium] = useState("");
+  const [newYear, setNewYear] = useState("");
+  const [newPrice, setNewPrice] = useState("");
 
   async function loadArtworks() {
-    if (user && activeOrgId) {
+    if (!user || !activeOrgId) {
+      setArtworks([]);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
       const res = await backendApi.listArtworks({
         q: q || undefined,
         status: statusFilter || undefined,
       });
       setArtworks((res.data ?? []) as unknown as Artwork[]);
-      return;
+    } catch (err) {
+      setArtworks([]);
+      setError(err instanceof Error ? err.message : "Could not load artworks.");
+    } finally {
+      setLoading(false);
     }
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (statusFilter) params.set("status", statusFilter);
-    const res = await fetch(`/api/v1/artworks?${params.toString()}`);
-    const json = await res.json();
-    setArtworks(json.data ?? []);
   }
 
   useEffect(() => {
@@ -63,33 +72,39 @@ export default function ArtworksPage() {
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    if (user && activeOrgId) {
+    setSaveError(null);
+    if (!user || !activeOrgId) {
+      setSaveError("Please sign in to save artworks.");
+      return;
+    }
+    const trimmedPrice = newPrice.trim();
+    let pricePaise: number | undefined;
+    if (trimmedPrice !== "") {
+      const parsed = Number(trimmedPrice);
+      if (Number.isNaN(parsed) || parsed < 0) {
+        setSaveError("Price must be 0 or greater.");
+        return;
+      }
+      pricePaise = Math.round(parsed * 100);
+    }
+    try {
       await backendApi.createArtwork({
-        title: newTitle,
-        year: newYear,
-        medium: newMedium,
-        price_paise: Number(newPrice) * 100,
+        title: newTitle.trim(),
+        ...(newYear.trim() ? { year: newYear.trim() } : {}),
+        ...(newMedium.trim() ? { medium: newMedium.trim() } : {}),
+        ...(pricePaise !== undefined ? { price_paise: pricePaise } : {}),
         unit: "cm",
         edition_type: "unique",
       });
-    } else {
-      await fetch("/api/v1/artworks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: newTitle,
-          artist_contact_id: "con-1",
-          year: newYear,
-          medium: newMedium,
-          price_paise: Number(newPrice) * 100,
-          unit: "cm",
-          edition_type: "unique",
-        }),
-      });
+      setNewTitle("");
+      setNewYear("");
+      setNewMedium("");
+      setNewPrice("");
+      setShowAdd(false);
+      loadArtworks();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Could not save artwork.");
     }
-    setNewTitle("");
-    setShowAdd(false);
-    loadArtworks();
   }
 
   function exportCSV() {
@@ -139,14 +154,19 @@ export default function ArtworksPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={exportCSV}
-              className="btn-elegant-outline px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
+              disabled={artworks.length === 0}
+              className="btn-elegant-outline px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               CSV Export
             </button>
             <button
-              onClick={() => setShowAdd(true)}
-              className="btn-elegant-dark px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2"
+              onClick={() => {
+                setSaveError(null);
+                setShowAdd(true);
+              }}
+              disabled={!user || !activeOrgId}
+              className="btn-elegant-dark px-4 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-2 disabled:opacity-50"
             >
               <Plus className="w-4 h-4" />
               Add Artwork
@@ -181,6 +201,26 @@ export default function ArtworksPage() {
         </div>
 
         {/* Artwork Grid */}
+        {error ? (
+          <div className="editorial-panel rounded-xl p-8 text-center text-xs text-[#B91C1C]">
+            {error}
+          </div>
+        ) : loading ? (
+          <div className="editorial-panel rounded-xl p-8 text-center text-xs text-[#5A6775]">
+            Loading artworks...
+          </div>
+        ) : !user || !activeOrgId ? (
+          <div className="editorial-panel rounded-xl p-8 text-center text-xs text-[#5A6775]">
+            Sign in to view and manage artwork records.{" "}
+            <Link href="/login" className="underline text-[#1D252D] font-medium">
+              Sign in
+            </Link>
+          </div>
+        ) : artworks.length === 0 ? (
+          <div className="editorial-panel rounded-xl p-8 text-center text-xs text-[#5A6775]">
+            No artworks found.
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {artworks.map((art) => (
             <div
@@ -225,6 +265,7 @@ export default function ArtworksPage() {
             </div>
           ))}
         </div>
+        )}
 
         {/* Add Artwork Modal */}
         {showAdd && (
@@ -265,6 +306,7 @@ export default function ArtworksPage() {
                   <input
                     value={newYear}
                     onChange={(e) => setNewYear(e.target.value)}
+                    placeholder="e.g. 2026"
                     className="editorial-input w-full px-3 py-2 rounded-lg text-sm"
                   />
                 </div>
@@ -274,8 +316,11 @@ export default function ArtworksPage() {
                   </label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
+                    placeholder="e.g. 500000"
                     className="editorial-input w-full px-3 py-2 rounded-lg text-sm"
                   />
                 </div>
@@ -287,9 +332,15 @@ export default function ArtworksPage() {
                 <input
                   value={newMedium}
                   onChange={(e) => setNewMedium(e.target.value)}
+                  placeholder="e.g. Oil on canvas"
                   className="editorial-input w-full px-3 py-2 rounded-lg text-sm"
                 />
               </div>
+              {saveError && (
+                <p className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
+                  {saveError}
+                </p>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"

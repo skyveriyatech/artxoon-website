@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Frame,
@@ -45,13 +45,29 @@ export function AppShell({
   orgName?: string;
 }) {
   const pathname = usePathname();
-  const { user, memberships, activeOrgId, activeRole, switchOrg, logout, isLiveBackend } =
-    useAuth();
+  const router = useRouter();
+  const {
+    loading: authLoading,
+    user,
+    memberships,
+    activeOrgId,
+    activeRole,
+    switchOrg,
+    logout,
+    isLiveBackend,
+  } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<
     Array<{ label: string; sub: string; type: string; href: string }>
   >([]);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.replace("/login");
+    }
+  }, [authLoading, user, router]);
 
   const activeMembership = memberships.find((m) => m.org_id === activeOrgId);
   const displayedOrgName = activeMembership?.org_name ?? orgName;
@@ -60,34 +76,48 @@ export function AppShell({
     const q = searchQuery.trim();
     if (!q || !user || !activeOrgId) {
       setSearchResults([]);
+      setSearching(false);
       return;
     }
 
+    setSearching(true);
     const timer = setTimeout(() => {
       Promise.all([
         backendApi.listArtworks({ q }).catch(() => ({ data: [] })),
         backendApi.listContacts(q).catch(() => ({ data: [] })),
-      ]).then(([artRes, conRes]) => {
-        const items: Array<{ label: string; sub: string; type: string; href: string }> = [
-          ...(artRes.data ?? []).slice(0, 3).map((a) => ({
-            label: String(a.title ?? "Untitled"),
-            sub: [a.inventory_no, a.artist_name].filter(Boolean).join(" · ") || "Artwork",
-            type: "Artwork",
-            href: "/artworks",
-          })),
-          ...(conRes.data ?? []).slice(0, 3).map((c) => ({
-            label: String(c.display_name ?? "Contact"),
-            sub: String(c.occupation ?? c.kind ?? ""),
-            type: "Contact",
-            href: "/contacts",
-          })),
-        ];
-        setSearchResults(items.slice(0, 6));
-      });
+      ])
+        .then(([artRes, conRes]) => {
+          const items: Array<{ label: string; sub: string; type: string; href: string }> = [
+            ...(artRes.data ?? []).slice(0, 3).map((a) => ({
+              label: String(a.title ?? "Untitled"),
+              sub: [a.inventory_no, a.artist_name].filter(Boolean).join(" · ") || "Artwork",
+              type: "Artwork",
+              href: "/artworks",
+            })),
+            ...(conRes.data ?? []).slice(0, 3).map((c) => ({
+              label: String(c.display_name ?? "Contact"),
+              sub: String(c.occupation ?? c.kind ?? ""),
+              type: "Contact",
+              href: "/contacts",
+            })),
+          ];
+          setSearchResults(items.slice(0, 6));
+        })
+        .finally(() => setSearching(false));
     }, 250);
 
     return () => clearTimeout(timer);
   }, [searchQuery, user, activeOrgId]);
+
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <p className="text-xs text-[#5A6775]">
+          {authLoading ? "Loading workspace..." : "Redirecting to sign in..."}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-[#F8FAFC]">
@@ -183,7 +213,7 @@ export function AppShell({
             </Link>
           )}
           <a
-            href="mailto:support@artxoon.in?subject=Support%20Request"
+            href="mailto:howdy@artxoon.com?subject=Support%20Request"
             className="flex items-center gap-2 text-xs text-[#5A6775] hover:text-[#1D252D] px-2 py-1"
           >
             <HelpCircle className="w-4 h-4" />
@@ -209,29 +239,52 @@ export function AppShell({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Global search: artworks, contacts, enquiries, invoices..."
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && searchResults.length > 0) {
+                    const target = searchResults[0].href;
+                    setSearchQuery("");
+                    router.push(target);
+                  } else if (e.key === "Escape") {
+                    setSearchQuery("");
+                  }
+                }}
+                placeholder="Global search: artworks, contacts..."
                 className="editorial-input w-full pl-9 pr-3 py-1.5 rounded-lg text-sm"
               />
-              {searchResults.length > 0 && (
+              {searchQuery.trim().length > 0 && (
                 <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-[rgba(108,122,137,0.22)] rounded-xl shadow-xl z-50 divide-y divide-[rgba(108,122,137,0.1)] overflow-hidden">
-                  {searchResults.map((res, idx) => (
-                    <Link
-                      key={idx}
-                      href={res.href}
-                      onClick={() => setSearchQuery("")}
-                      className="flex items-center justify-between px-4 py-2.5 hover:bg-[#F8FAFC] transition-colors"
-                    >
-                      <div>
-                        <p className="text-xs font-semibold text-[#1D252D]">
-                          {res.label}
-                        </p>
-                        <p className="text-[11px] text-[#5A6775]">{res.sub}</p>
-                      </div>
-                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#6C7A89] font-medium">
-                        {res.type}
-                      </span>
-                    </Link>
-                  ))}
+                  {!user || !activeOrgId ? (
+                    <div className="px-4 py-3 text-xs text-[#5A6775]">
+                      Sign in to search artworks and contacts.
+                    </div>
+                  ) : searching ? (
+                    <div className="px-4 py-3 text-xs text-[#5A6775]">
+                      Searching...
+                    </div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="px-4 py-3 text-xs text-[#5A6775]">
+                      No results found for &ldquo;{searchQuery.trim()}&rdquo;.
+                    </div>
+                  ) : (
+                    searchResults.map((res, idx) => (
+                      <Link
+                        key={idx}
+                        href={res.href}
+                        onClick={() => setSearchQuery("")}
+                        className="flex items-center justify-between px-4 py-2.5 hover:bg-[#F8FAFC] transition-colors"
+                      >
+                        <div>
+                          <p className="text-xs font-semibold text-[#1D252D]">
+                            {res.label}
+                          </p>
+                          <p className="text-[11px] text-[#5A6775]">{res.sub}</p>
+                        </div>
+                        <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#6C7A89] font-medium">
+                          {res.type}
+                        </span>
+                      </Link>
+                    ))
+                  )}
                 </div>
               )}
             </div>
