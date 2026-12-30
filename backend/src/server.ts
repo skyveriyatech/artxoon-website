@@ -24,12 +24,15 @@ import { billingRouter } from "./routes/billing.js";
 import { publicRouter } from "./routes/public.js";
 
 const app = express();
+app.set("trust proxy", 1);
 
 // Security headers & CORS (Section 6.3)
 app.use(helmet());
 app.use(
   cors({
-    origin: env.CORS_ORIGIN.split(",").map((s) => s.trim()),
+    origin: env.CORS_ORIGIN.split(",")
+      .map((s) => s.trim().replace(/\/+$/, ""))
+      .filter(Boolean),
     credentials: true,
   })
 );

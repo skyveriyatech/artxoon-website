@@ -1,14 +1,17 @@
 import "dotenv/config";
 import { z } from "zod";
 
+const stripQuotes = (v: string) => v.trim().replace(/^["']|["']$/g, "");
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
-  CORS_ORIGIN: z.string().default("http://localhost:3000"),
+  CORS_ORIGIN: z.string().default("http://localhost:3000").transform(stripQuotes),
   DATABASE_URL: z
     .string()
-    .default("postgresql://artxoon:artxoon_dev_password@localhost:5432/artxoon"),
-  DIRECT_URL: z.string().optional(),
+    .default("postgresql://artxoon:artxoon_dev_password@localhost:5432/artxoon")
+    .transform(stripQuotes),
+  DIRECT_URL: z.string().optional().transform((v) => (v === undefined ? undefined : stripQuotes(v))),
   DATABASE_SSL: z
     .string()
     .optional()

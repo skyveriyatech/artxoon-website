@@ -18,6 +18,9 @@ function getSmtpTransporter(): Transporter {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 10_000,
       auth: {
         user: env.SMTP_USER,
         pass: env.SMTP_PASS,

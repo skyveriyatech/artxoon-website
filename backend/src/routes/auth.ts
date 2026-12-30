@@ -38,11 +38,11 @@ authRouter.post("/magic-link", async (req, res, next) => {
 
     const baseUrl = env.APP_BASE_URL.replace(/\/+$/, "");
     const callbackUrl = `${baseUrl}/auth/callback?token=${encodeURIComponent(rawToken)}`;
-    await sendTransactionalEmail({
+    void sendTransactionalEmail({
       to: normalizedEmail,
       subject: "Your ArtXoon sign-in link",
       html: `<p>Click to sign in to ArtXoon (valid for 15 minutes):</p><p><a href="${callbackUrl}">Sign in to ArtXoon</a></p>`,
-    });
+    }).catch((err) => console.error("[auth] magic-link email failed:", err));
 
     res.json({
       data: {
@@ -97,7 +97,7 @@ authRouter.get("/callback", async (req, res, next) => {
     res.cookie(env.SESSION_COOKIE_NAME, sessionToken, {
       httpOnly: true,
       secure: env.NODE_ENV === "production",
-      sameSite: "lax",
+      sameSite: env.NODE_ENV === "production" ? "none" : "lax",
       expires: expiresAt,
       path: "/",
     });
@@ -118,7 +118,12 @@ authRouter.post("/logout", async (req, res, next) => {
         [sha256(rawToken)]
       );
     }
-    res.clearCookie(env.SESSION_COOKIE_NAME, { path: "/" });
+    res.clearCookie(env.SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+      path: "/",
+    });
     res.json({ data: { logged_out: true } });
   } catch (err) {
     next(err);
