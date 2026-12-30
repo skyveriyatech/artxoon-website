@@ -29,6 +29,7 @@ const envSchema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
   EMAIL_FROM: z.string().default("noreply@artxoon.com"),
+  MAIL_FROM: z.string().optional(),
   SMTP_HOST: z.string().default("smtp.gmail.com"),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z

@@ -33,7 +33,7 @@ export async function sendTransactionalEmail(params: {
   html: string;
 }): Promise<void> {
   if (env.SMTP_USER && env.SMTP_PASS) {
-    const from = env.EMAIL_FROM || env.SMTP_USER;
+    const from = env.MAIL_FROM || env.EMAIL_FROM || env.SMTP_USER;
     await getSmtpTransporter().sendMail({
       from,
       to: params.to,
